@@ -121,11 +121,10 @@ function openCreate() {
     if (!on || !isEmail(oe)) return toast("Escribe el nombre y un correo válido del dueño.", "warn");
     if (op.length < 6) return toast("La contraseña debe tener al menos 6 caracteres.", "warn");
     try {
-      const uid = await db.auth.createUserAsAdmin(oe, op);
       const planSistema = f.querySelector("#c-p").value;
       if (f.querySelector("[data-seed]").checked) {
         const { seedGym } = await import("../seed.js");
-        await seedGym({ gymId, nombre, ownerUid: uid });
+        await seedGym({ gymId, nombre, ownerUid: session.user.uid });
         await db.update(`gyms/${gymId}`, { planSistema, ultimoUso: null });
       } else {
         await db.set(`gyms/${gymId}`, {
@@ -137,6 +136,8 @@ function openCreate() {
           ["mensual", "Mensual", "mensual", 25, 30], ["quincenal", "Quincenal", "quincenal", 15, 15], ["diario", "Pase diario", "diario", 3, 1], ["trimestral", "Trimestral", "trimestral", 65, 90],
         ].map(([id, n, t, p, d], i) => ({ op: "set", path: `gyms/${gymId}/plans/${id}`, data: { nombre: n, tipo: t, precioUSD: p, duracionDias: d, clasesIncluidas: null, horarioPermitido: null, activo: true, orden: i + 1 } })));
       }
+      // La cuenta del dueño se crea al final: si algo falla antes, no queda un usuario huérfano
+      const uid = await db.auth.createUserAsAdmin(oe, op);
       await db.batch([
         { op: "set", path: `gyms/${gymId}/staff/${uid}`, data: { nombre: on, email: oe, role: "owner", activo: true, creadoEn: Date.now(), creadoPor: session.user.uid } },
         { op: "set", path: `userIndex/${uid}`, data: { gymId, role: "owner", nombre: on, email: oe } },

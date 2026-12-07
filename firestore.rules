@@ -146,11 +146,12 @@ service cloud.firestore {
 
       // Auto-registro: la persona crea su solicitud con su propia cuenta
       match /signupRequests/{u} {
-        allow create: if signedIn() && u == uid()
+        allow create: if isDesk(g)
+          || (signedIn() && u == uid()
           && request.resource.data.uid == uid()
           && request.resource.data.estado == 'pendiente'
           && request.resource.data.aceptoReglamento == true
-          && gymActive(g);
+          && gymActive(g));
         allow read: if isDesk(g) || (signedIn() && u == uid());
         allow update: if isDesk(g);
         allow delete: if isOwner(g);

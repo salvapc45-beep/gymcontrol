@@ -1,0 +1,37 @@
+rules_version = '2';
+// =====================================================================
+// GymControl — Reglas de Firebase Storage
+// Solo se usan si activas el plan Blaze y pones USE_STORAGE = true en
+// js/config.js. En el plan Spark las imágenes van dentro de Firestore.
+// =====================================================================
+service firebase.storage {
+  match /b/{bucket}/o {
+    function staffRole(g) {
+      return firestore.get(/databases/(default)/documents/gyms/$(g)/staff/$(request.auth.uid)).data.role;
+    }
+    function isSA() { return firestore.exists(/databases/(default)/documents/superadmins/$(request.auth.uid)); }
+    function isDesk(g) { return request.auth != null && (isSA() || staffRole(g) in ['owner', 'reception']); }
+    function isMemberOf(g) {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/userIndex/$(request.auth.uid)).data.gymId == g;
+    }
+    function isImage() { return request.resource.contentType.matches('image/.*') && request.resource.size < 2 * 1024 * 1024; }
+
+    // Logo del gimnasio
+    match /gyms/{g}/logo.jpg {
+      allow read: if true;
+      allow write: if request.auth != null && (isSA() || staffRole(g) == 'owner') && isImage();
+    }
+    // Fotos de socios
+    match /gyms/{g}/fotos/{file} {
+      allow read: if isDesk(g) || isMemberOf(g);
+      allow write: if isDesk(g) && isImage();
+    }
+    // Comprobantes de pago (el socio sube el suyo)
+    match /gyms/{g}/comprobantes/{file} {
+      allow read: if isDesk(g) || isMemberOf(g);
+      allow create: if (isDesk(g) || isMemberOf(g)) && isImage();
+      allow update, delete: if false;
+    }
+  }
+}

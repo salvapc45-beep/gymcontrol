@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-07T01:54:58.440Z",
+        "reason": "brief pinned: user's spec names 'tipografía moderna (Inter o Poppins)'"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-07T01:54:58.446Z",
+        "reason": "boot loading indicator shown only until app loads; not content"
+      }
+    ]
+  }
+}

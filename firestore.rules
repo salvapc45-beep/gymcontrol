@@ -1,0 +1,211 @@
+rules_version = '2';
+// =====================================================================
+// GymControl — Reglas de seguridad de Firestore
+// Todo vive bajo gyms/{gymId}/... y cada usuario solo puede leer y
+// escribir dentro de su gimnasio, según su rol:
+//   superadmin (plataforma) · owner (dueño) · reception (recepción)
+//   trainer (entrenador) · member (socio)
+// El rol del personal está en gyms/{gymId}/staff/{uid}.
+// El socio se identifica con userIndex/{uid} → { gymId, memberId }.
+// El superadmin está en superadmins/{uid} (se crea a mano en la consola).
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Funciones ----------
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function invitePath(g, t) { return /databases/$(database)/documents/gyms/$(g)/memberInvites/$(t); }
+
+    function isSA() { return signedIn() && exists(/databases/$(database)/documents/superadmins/$(uid())); }
+
+    function gymActive(g) { return get(/databases/$(database)/documents/gyms/$(g)).data.get('estadoSuscripcion', 'activo') != 'suspendido'; }
+
+    function staffPath(g) { return /databases/$(database)/documents/gyms/$(g)/staff/$(uid()); }
+    function activeStaff(g) {
+      return signedIn() && exists(staffPath(g))
+        && get(staffPath(g)).data.get('activo', true) == true
+        && gymActive(g);
+    }
+    function hasRole(g, roles) { return isSA() || (activeStaff(g) && get(staffPath(g)).data.role in roles); }
+    function isOwner(g) { return hasRole(g, ['owner']); }
+    function isDesk(g)  { return hasRole(g, ['owner', 'reception']); }
+    function isTeam(g)  { return hasRole(g, ['owner', 'reception', 'trainer']); }
+
+    function idxPath() { return /databases/$(database)/documents/userIndex/$(uid()); }
+    function isMemberOf(g) {
+      return signedIn() && exists(idxPath())
+        && get(idxPath()).data.gymId == g
+        && get(idxPath()).data.role == 'member'
+        && gymActive(g);
+    }
+    function myMemberId() { return get(idxPath()).data.memberId; }
+    function isMember(g, memberId) { return isMemberOf(g) && myMemberId() == memberId; }
+
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // ---------- Plataforma ----------
+    match /superadmins/{u} {
+      allow read: if signedIn() && (u == uid() || isSA());
+      allow write: if false; // se crean desde la consola de Firebase
+    }
+
+    // Índice usuario → gimnasio y rol (para saber a dónde llevarlo al entrar)
+    match /userIndex/{u} {
+      allow get: if signedIn() && (u == uid() || isSA() || isOwner(resource.data.gymId));
+      allow list: if isSA();
+      allow create: if isSA()
+        || isOwner(request.resource.data.gymId)
+        // recepción solo puede crear accesos de socios
+        || (isDesk(request.resource.data.gymId) && request.resource.data.role == 'member')
+        // el socio activa su portal con una invitación válida
+        || (u == uid()
+            && request.resource.data.role == 'member'
+            && request.resource.data.keys().hasOnly(['gymId', 'role', 'memberId', 'inviteToken', 'nombre', 'email'])
+            && get(invitePath(request.resource.data.gymId, request.resource.data.inviteToken)).data.memberId == request.resource.data.memberId
+            && get(invitePath(request.resource.data.gymId, request.resource.data.inviteToken)).data.usado == false);
+      allow update, delete: if isSA() || isOwner(resource.data.gymId);
+    }
+
+    // Tasa BCV global (la llenará la función programada en la Fase 2)
+    match /exchangeRates/{d} {
+      allow read: if signedIn();
+      allow write: if isSA();
+    }
+
+    // ---------- Gimnasio ----------
+    match /gyms/{g} {
+      // Datos públicos: nombre, logo, colores, horario, datos de pago, reglamento
+      // (los necesitan el auto-registro y el portal del socio)
+      allow get: if true;
+      allow list: if isSA();
+      allow create, delete: if isSA();
+      allow update: if isSA()
+        || (isOwner(g) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['estadoSuscripcion', 'planSistema', 'suscripcionVence']))
+        || (activeStaff(g) && onlyChanges(['ultimoUso']));
+
+      // Personal y roles
+      match /staff/{u} {
+        allow get: if (signedIn() && u == uid()) || isTeam(g);
+        allow list: if isTeam(g);
+        allow write: if isOwner(g);
+      }
+
+      // Socios
+      match /members/{m} {
+        allow read: if isTeam(g) || isMember(g, m);
+        allow create, update: if isDesk(g);
+        // Al activar su portal, el socio solo guarda su uid en su ficha
+        allow update: if signedIn() && onlyChanges(['uid']) && request.resource.data.uid == uid()
+          && getAfter(idxPath()).data.gymId == g && getAfter(idxPath()).data.memberId == m
+          && getAfter(idxPath()).data.role == 'member';
+        allow delete: if isOwner(g);
+      }
+
+      // Planes: el dueño cambia precios; todos los del gimnasio los ven
+      match /plans/{p} {
+        allow read: if isTeam(g) || isMemberOf(g);
+        allow write: if isOwner(g);
+      }
+
+      // Pagos
+      match /payments/{p} {
+        allow read: if isDesk(g) || (isMemberOf(g) && resource.data.memberId == myMemberId());
+        // Recepción registra cobros; el socio solo reporta comprobantes pendientes propios
+        allow create: if isDesk(g)
+          || (isMemberOf(g)
+              && request.resource.data.memberId == myMemberId()
+              && request.resource.data.estado == 'pendiente'
+              && request.resource.data.reportadoPorSocio == true
+              && request.resource.data.montoUSD is number && request.resource.data.montoUSD > 0);
+        // Recepción solo aprueba o rechaza pendientes; solo el dueño anula
+        allow update: if isOwner(g)
+          || (isDesk(g) && resource.data.estado == 'pendiente' && request.resource.data.estado in ['aprobado', 'rechazado']);
+        allow delete: if false; // los pagos nunca se borran, se anulan
+      }
+
+      // Entradas (check-in)
+      match /checkins/{c} {
+        allow read: if isTeam(g) || (isMemberOf(g) && resource.data.memberId == myMemberId());
+        allow create: if isDesk(g) && (request.resource.data.registradoPor == uid() || isSA());
+        allow update, delete: if false;
+      }
+
+      // Tasa del día registrada por el gimnasio
+      match /rates/{d} {
+        allow read: if isTeam(g) || isMemberOf(g);
+        allow write: if isDesk(g);
+      }
+
+      // Auditoría: solo se agrega, nunca se cambia
+      match /auditLog/{a} {
+        allow read: if isOwner(g);
+        allow create: if (isTeam(g) || isSA()) && request.resource.data.usuarioUid == uid();
+        allow update, delete: if false;
+      }
+
+      // Auto-registro: la persona crea su solicitud con su propia cuenta
+      match /signupRequests/{u} {
+        allow create: if signedIn() && u == uid()
+          && request.resource.data.uid == uid()
+          && request.resource.data.estado == 'pendiente'
+          && request.resource.data.aceptoReglamento == true
+          && gymActive(g);
+        allow read: if isDesk(g) || (signedIn() && u == uid());
+        allow update: if isDesk(g);
+        allow delete: if isOwner(g);
+      }
+
+      // Invitaciones al portal (el token es el id del documento)
+      match /memberInvites/{t} {
+        allow get: if true;
+        allow list: if isDesk(g);
+        allow create: if isDesk(g);
+        allow update: if isDesk(g)
+          || (signedIn() && resource.data.usado == false && onlyChanges(['usado', 'usadoPor', 'usadoTs'])
+              && request.resource.data.usado == true && request.resource.data.usadoPor == uid()
+              && getAfter(idxPath()).data.memberId == resource.data.memberId);
+      }
+
+      // ---------- Fases siguientes (estructura preparada) ----------
+      match /classes/{c} {
+        allow read: if isTeam(g) || isMemberOf(g);
+        allow write: if isOwner(g) || (hasRole(g, ['trainer']) && resource.data.entrenadorUid == uid());
+      }
+      match /bookings/{b} {
+        allow read: if isTeam(g) || (isMemberOf(g) && resource.data.memberId == myMemberId());
+        allow create: if isDesk(g) || (isMemberOf(g) && request.resource.data.memberId == myMemberId());
+        allow update: if isTeam(g) || (isMemberOf(g) && resource.data.memberId == myMemberId() && onlyChanges(['estado', 'canceladoTs']));
+        allow delete: if isOwner(g);
+      }
+      match /routines/{r} {
+        allow read: if isTeam(g) || (isMemberOf(g) && resource.data.memberId == myMemberId());
+        allow write: if hasRole(g, ['owner', 'trainer']);
+      }
+      match /measurements/{r} {
+        allow read: if hasRole(g, ['owner', 'trainer']) || (isMemberOf(g) && resource.data.memberId == myMemberId());
+        allow write: if hasRole(g, ['owner', 'trainer']);
+      }
+      match /products/{p} {
+        allow read: if isDesk(g);
+        allow write: if isOwner(g);
+      }
+      match /sales/{s} {
+        allow read: if isDesk(g);
+        allow create: if isDesk(g);
+        allow update: if isOwner(g);
+        allow delete: if false;
+      }
+      match /cashClosings/{c} {
+        allow read: if isDesk(g);
+        allow create: if isDesk(g);
+        allow update, delete: if isOwner(g);
+      }
+      match /notifications/{n} {
+        allow read: if isDesk(g) || (isMemberOf(g) && resource.data.memberId == myMemberId());
+        allow update: if isDesk(g);
+        allow create, delete: if isOwner(g);
+      }
+    }
+  }
+}

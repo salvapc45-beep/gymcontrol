@@ -78,11 +78,11 @@ export function dayName(iso) {
 }
 
 // ---------- Dinero ----------
-const usdFmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usdFmt = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const bsFmt = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const usd = (n) => `$${usdFmt.format(Number(n) || 0)}`;
-export const usd0 = (n) => `$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0))}`;
+export const usd0 = (n) => `$${new Intl.NumberFormat("es-VE", { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0))}`;
 export const bs = (n) => `Bs ${bsFmt.format(Number(n) || 0)}`;
 export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 

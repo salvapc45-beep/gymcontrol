@@ -231,7 +231,6 @@ async function logout() {
   teardownShell();
   sessionStorage.removeItem("gc_sa_gym");
   await db.auth.signOut();
-  toast("Sesión cerrada", "info");
 }
 
 // ---------- Pantallas especiales ----------

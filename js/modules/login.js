@@ -56,7 +56,7 @@ export async function render(view) {
         <div class="err field" hidden data-err></div>
         <button class="btn primary lg block" type="submit">Entrar ${icon("arrow-right")}</button>
         <button type="button" class="btn ghost" data-forgot>¿Olvidaste tu contraseña?</button>
-        ${DEMO ? `<p class="xs muted" style="text-align:center">Contraseña de todas las cuentas demo: <span class="mono">demo1234</span></p>` : ""}
+        ${DEMO ? `<p class="xs muted" style="text-align:center">Contraseña de todas las cuentas demo: <span class="mono">demo1234</span></p>` : `<a class="btn ghost" href="?demo=1#/login">${icon("flask-conical")}Ver demostración con datos de prueba</a>`}
       </form>
     </section>
   </div>`;

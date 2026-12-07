@@ -183,7 +183,7 @@ export async function openChargeDialog({ member = null, onDone } = {}) {
       <div class="grid-2">
         <div class="field"><label for="ch-ref">Referencia ${NEEDS_REF.includes(st.metodo) ? "" : '<span class="muted">(opcional)</span>'}</label><input id="ch-ref" class="input" inputmode="${st.metodo === "pago_movil" || st.metodo === "transferencia" || st.metodo === "punto" ? "numeric" : "text"}" placeholder="Últimos dígitos de la operación" value="${esc(st.referencia)}"></div>
         <div class="field"><span class="label">Capture del pago <span class="muted">(opcional)</span></span>
-          <label class="drop" style="min-height:46px;padding:10px;grid-auto-flow:column;gap:10px">${st.comprobante ? `<img src="${st.comprobante}" style="height:46px;border-radius:6px" alt="">Cambiar imagen` : `${icon("image-up")}Subir imagen`}<input type="file" accept="image/*" data-file></label></div>
+          <label class="drop" style="min-height:46px;padding:10px;grid-auto-flow:column;justify-content:center;gap:10px">${st.comprobante ? `<img src="${st.comprobante}" style="height:46px;border-radius:6px" alt="">Cambiar imagen` : `${icon("image-up")}Subir imagen`}<input type="file" accept="image/*" data-file></label></div>
       </div>` : ""}`;
 
     // Eventos
@@ -307,7 +307,7 @@ export function applyPaymentToMember(member, plan, pay) {
   return { memberPatch: patch, extra: { venceAntes: member.fechaVence || null, venceDespues: r.hasta, deudaGenerada: deudaGen } };
 }
 
-function fmtIn(n) { return n || n === 0 ? String(round2(n)).replace(".", ",") : ""; }
+function fmtIn(n, dec = 2) { return n || n === 0 ? round2(n).toFixed(dec).replace(".", ",") : ""; }
 
 // ---------------------------------------------------------------------
 // Detalle de un pago: aprobar / rechazar / anular / recibo

@@ -3,7 +3,7 @@
 // aunque la conexión esté lenta. Firestore maneja sus propios datos.
 // Cambia VERSION en cada despliegue para refrescar el caché.
 // =====================================================================
-const VERSION = "gc-v1.0.0";
+const VERSION = "gc-v1.0.1";
 const SHELL = [
   "./", "./index.html", "./css/app.css", "./manifest.webmanifest",
   "./fonts/inter-latin-wght-normal.woff2", "./icons/icon.svg", "./icons/icon-192.png",

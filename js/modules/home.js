@@ -13,20 +13,18 @@ import { openRateDialog } from "./payments.js";
 export async function render(view) {
   view.setTitle("Inicio");
   const money = can.seeMoney();
-  if (can.charge()) view.setActions(`<a class="btn primary" href="#/cobros?nuevo=1">${icon("plus")}<span class="hide-m">Cobrar</span></a>`);
+  if (can.charge()) view.setActions(`<a class="btn primary" href="#/cobros?nuevo=1">${icon("wallet")}Cobrar</a>`);
 
   view.el.innerHTML = `
     <div class="page-head"><div><h1>${greeting()}, ${esc(session.nombre.split(" ")[0])}</h1></div></div>
     <div class="today-line" data-today><span>${fmtLongToday()}</span></div>
     <div class="ledger" data-ledger>${Array.from({ length: 5 }, () => `<div><div class="skel" style="height:12px;width:60%"></div><div class="skel" style="height:30px;width:70%;margin-top:12px"></div></div>`).join("")}</div>
-    <div class="home-grid">
-      <section class="panel" data-chart-panel></section>
-      <section class="panel" data-comp></section>
-    </div>
+    <div class="compline" data-comp></div>
     <div class="home-grid">
       <section class="panel" data-expiring></section>
       <section class="panel" data-recent></section>
-    </div>`;
+    </div>
+    <section class="panel" data-chart-panel style="margin-top:18px"></section>`;
 
   const hoy = today();
   let members, payments, pend, checkins, rate;
@@ -58,14 +56,14 @@ export async function render(view) {
     <span>${fmtLongToday()}</span><span class="sep"></span>
     <a href="#" data-rate>${icon("landmark", "i-sm")}Tasa BCV <strong class="tnum">${rate ? bs(rate.tasa) : "sin registrar"}</strong>${rate && !rate.esHoy ? `<span class="pill warn" style="height:22px">${icon("triangle-alert")}de ${fmtDate(rate.fecha, { year: false })}</span>` : ""}</a>
     ${can.charge() ? `<span class="sep"></span><a href="#/cobros">${icon("receipt", "i-sm")}<strong>${pend.length}</strong> ${pend.length === 1 ? "comprobante" : "comprobantes"} por aprobar</a>` : ""}
-    <span class="sep"></span><a href="#/checkin">${icon("users", "i-sm")}Aforo ahora <strong>${aforo}</strong>${session.gym?.aforoMax ? `<span class="muted">/ ${session.gym.aforoMax}</span>` : ""}</a>`;
+    ${money ? `<span class="sep"></span><a href="#/checkin">${icon("users", "i-sm")}Aforo ahora <strong>${aforo}</strong>${session.gym?.aforoMax ? `<span class="muted">/ ${session.gym.aforoMax}</span>` : ""}</a>` : ""}`;
   view.el.querySelector("[data-rate]").onclick = (e) => { e.preventDefault(); openRateDialog(() => render(view)); };
 
   // Tira de cifras
   const delta = incPrev > 0 ? Math.round(((incMonth - incPrev) / incPrev) * 100) : null;
   const L = view.el.querySelector("[data-ledger]");
   const first = money
-    ? `<div><div class="k">${icon("wallet", "i-sm")}Ingresos de ${monthName(month)}</div><div class="v" data-n="${incMonth}" data-f="usd0">${usd0(0)}</div><div class="s">${bs(incBs)}${delta !== null ? ` · <span style="color:${delta >= 0 ? "var(--ok)" : "#ff7375"}">${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%</span> vs. mismo día del mes pasado` : ""}</div></div>`
+    ? `<div><div class="k">${icon("wallet", "i-sm")}Ingresos de ${monthName(month)}</div><div class="v" data-n="${incMonth}" data-f="usd0">${usd0(0)}</div><div class="s">${bs(incBs)}${delta !== null ? ` · <span class="delta" style="color:${delta >= 0 ? "var(--ok)" : "var(--bad)"}">${icon(delta >= 0 ? "trending-up" : "trending-down", "i-sm")} ${Math.abs(delta)}%</span> vs. mismo día del mes pasado` : ""}</div></div>`
     : `<div><div class="k">${icon("scan-line", "i-sm")}Entradas de hoy</div><div class="v" data-n="${ciToday.length}">0</div><div class="s">Aforo ahora: ${aforo}</div></div>`;
   L.innerHTML = `${first}
     <a href="#/socios?estado=activo"><div class="k"><span class="dot" style="background:var(--ok)"></span>Activos</div><div class="v" data-n="${count("activo")}">0</div><div class="s">al día</div></a>
@@ -84,11 +82,8 @@ export async function render(view) {
   const colors = { activo: "var(--ok)", por_vencer: "var(--warn)", vencido: "var(--bad)", congelado: "var(--info)", inactivo: "var(--ink-4)", pendiente: "var(--accent)" };
   const total = members.length || 1;
   view.el.querySelector("[data-comp]").innerHTML = `
-    <div class="panel-head"><h2 class="grow">Socios</h2><a class="btn ghost sm" href="#/socios">${members.length} en total ${icon("chevron-right", "i-sm")}</a></div>
-    <div class="panel-body">
-      <div class="compbar" role="img" aria-label="Distribución de socios por estado">${order.map((s) => count(s) ? `<span style="flex-grow:${count(s) / total};background:${colors[s]}"></span>` : "").join("")}</div>
-      <div class="comp-legend">${order.map((s) => `<a href="#/socios?estado=${s}"><span class="swatch" style="background:${colors[s]}"></span>${STATES[s].label}<b>${count(s)}</b></a>`).join("")}</div>
-    </div>`;
+    <div class="compbar" role="img" aria-label="Distribución de socios por estado">${order.map((s) => count(s) ? `<span style="flex-grow:${count(s) / total};background:${colors[s]}"></span>` : "").join("")}</div>
+    <div class="small muted">${members.length} socios · <a href="#/socios?estado=congelado">${count("congelado")} congelados</a> · <a href="#/socios?estado=inactivo">${count("inactivo")} inactivos</a></div>`;
 
   // Vencen pronto
   const soon = members.filter((m) => ["por_vencer", "vencido"].includes(m._st) && daysLeft(m) >= -7).sort((a, b) => daysLeft(a) - daysLeft(b));
@@ -97,7 +92,10 @@ export async function render(view) {
     <div class="list" style="margin-top:10px">${soon.length ? soon.slice(0, 8).map((m) => {
       const d = daysLeft(m);
       const txt = d > 1 ? `Vence en ${d} días` : d === 1 ? "Vence mañana" : d === 0 ? "Vence hoy" : d === -1 ? "Venció ayer" : `Venció hace ${-d} días`;
+      const tone = d < 0 ? "bad" : "warn";
+      const fig = d > 1 ? `${d} días` : d === 1 ? "Mañana" : d === 0 ? "Hoy" : `−${-d} d`;
       return `<div class="list-row" data-open="${m.id}">${avatar(m)}<div class="grow"><div class="primary-text ellipsis">${esc(m.nombre)}</div><div class="secondary-text">${txt} · ${fmtDate(m.fechaVence, { year: false })}</div></div>
+        <span class="fig ${tone}">${fig}</span>
         <button class="btn sm" data-wa="${m.id}" aria-label="Recordar por WhatsApp a ${esc(m.nombre)}">${icon("message-circle")}<span class="hide-m">Recordar</span></button></div>`;
     }).join("") : empty({ icon: "party-popper", title: "Nadie vence esta semana", text: "Cuando alguien esté por vencer aparecerá aquí con un botón para recordarle por WhatsApp." })}</div>`;
   exp.addEventListener("click", (e) => {
@@ -122,8 +120,8 @@ export async function render(view) {
     <div class="list" style="margin-top:10px">${recent.length ? recent.map((c) => {
       const m = names[c.memberId] || { nombre: c.memberNombre };
       const tone = c.tono || (c.resultado === "permitido" ? "ok" : "bad");
-      return `<div class="list-row" data-open="${c.memberId}">${avatar(m)}<div class="grow"><div class="primary-text ellipsis">${esc(m.nombre)}</div><div class="secondary-text">${esc(c.motivo || "")}</div></div>
-        <div class="end"><span class="pill ${tone}">${icon(tone === "ok" ? "circle-check" : tone === "warn" ? "clock-alert" : "circle-x")}${c.resultado === "permitido" ? "Pasó" : "No pasó"}</span><span class="xs muted">${fmtTime(c.ts)}</span></div></div>`;
+      return `<div class="list-row" data-open="${c.memberId}">${avatar(m)}<div class="grow"><div class="primary-text ellipsis">${esc(m.nombre)}</div>${tone !== "ok" ? `<div class="secondary-text">${esc(c.motivo || "")}</div>` : ""}</div>
+        ${tone !== "ok" ? `<span class="pill ${tone}">${icon(tone === "warn" ? "clock-alert" : "circle-x")}${c.resultado === "permitido" ? "Con aviso" : "No pasó"}</span>` : `<span style="color:var(--ok);display:inline-flex" title="Pasó">${icon("circle-check", "i-sm")}</span>`}<span class="tnum small" style="font-weight:650;min-width:70px;text-align:right">${fmtTime(c.ts)}</span></div>`;
     }).join("") : empty({ icon: "door-open", title: "Aún no entra nadie hoy", text: "Las entradas aparecerán aquí en cuanto escanees el primer QR." })}</div>`;
   view.el.querySelector("[data-recent]").addEventListener("click", (e) => { const r = e.target.closest("[data-open]"); if (r) view.go(`socios/${r.dataset.open}`); });
 }
